@@ -324,6 +324,14 @@ bool ggml_cuda_should_use_mmq(enum ggml_type type, int cc, int64_t ne11, int64_t
 #endif //GGML_CUDA_FORCE_MMQ
 
     if (GGML_CUDA_CC_IS_NVIDIA(cc)) {
+        // For MUL_MAT_ID there is no cuBLAS path to fall back to: rejecting MMQ lands on the
+        // host-side sorting fallback in ggml_cuda_mul_mat_id, which synchronizes the stream and
+        // sorts on the CPU over n_experts*n_tokens. That is far worse than dp4a MMQ.
+        // Mirrors the AMD branches below. Volta is the only NVIDIA arch that reaches here for MoE
+        // (turing_mma_available() returns true earlier on Turing and newer).
+        if (n_experts > 0) {
+            return true;
+        }
         return !fp16_mma_hardware_available(cc) || ne11 < MMQ_DP4A_MAX_BATCH_SIZE;
     }
 
